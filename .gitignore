@@ -210,3 +210,7 @@ AGENTS.md
 CLAUDE.md
 .claude
 config
+
+# Site-local nginx locations and compose overrides: may hold tokens or host paths.
+nginx/locations.d/*.conf
+docker-compose.override.yml

@@ -371,6 +371,18 @@ This starts five containers:
 - **`fabric-api-grafana`** — Grafana dashboards (exposed via NGINX at `/grafana/`, protected by Vouch Proxy)
 - **`fabric-api-vouch`** — Vouch Proxy for CILogon OIDC authentication (internal only)
 
+### Site-local changes without editing tracked files
+
+Keep host-specific changes out of tracked files so `git pull` stays clean:
+
+- **Extra nginx locations** (for example a token-checked ingest endpoint): put them in
+  `nginx/locations.d/*.conf`. `nginx/default.conf` includes them inside its HTTPS server
+  block, and git ignores them. See [`nginx/locations.d/README.md`](nginx/locations.d/README.md).
+- **Different mounts, images, commands or extra services** (a certificate under `/root/cert`,
+  a local `prometheus.yml`, Tempo): put them in `docker-compose.override.yml`, which
+  `docker compose` merges automatically and git ignores. A volume whose container path
+  matches one in `docker-compose.yml` replaces it.
+
 ### Step 6: Verify
 
 ```bash

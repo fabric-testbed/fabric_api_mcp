@@ -42,3 +42,19 @@ def test_default_conf_includes_the_grafana_snippets_and_has_no_inline_copy():
     assert "include /etc/nginx/snippets/cilogon_auth.conf;" in conf
     assert "include /etc/nginx/snippets/grafana_locations.conf;" in conf
     assert "access_by_lua_block" not in conf and "location /grafana/" not in conf
+
+
+def test_site_local_locations_are_included_and_mounted():
+    conf = (NGINX / "default.conf").read_text()
+    compose = (NGINX.parent / "docker-compose.yml").read_text()
+
+    assert "include /etc/nginx/locations.d/*.conf;" in conf
+    assert "./nginx/locations.d:/etc/nginx/locations.d:ro" in compose
+    assert (NGINX / "locations.d" / "README.md").is_file()
+
+
+def test_site_local_files_are_ignored_by_git():
+    ignore = (NGINX.parent / ".gitignore").read_text().splitlines()
+
+    assert "nginx/locations.d/*.conf" in ignore
+    assert "docker-compose.override.yml" in ignore
