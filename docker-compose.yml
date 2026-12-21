@@ -41,6 +41,8 @@ services:
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
       - ./nginx/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
+      # Site-local locations, included by default.conf (see nginx/locations.d/README.md).
+      - ./nginx/locations.d:/etc/nginx/locations.d:ro
       - ./nginx/cilogon_auth.conf:/etc/nginx/snippets/cilogon_auth.conf:ro
       - ./nginx/grafana_locations.conf:/etc/nginx/snippets/grafana_locations.conf:ro
       - ./nginx/grafana_role_check.lua:/etc/nginx/lua/grafana_role_check.lua:ro
