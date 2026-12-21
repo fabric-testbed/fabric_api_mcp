@@ -256,8 +256,11 @@ All tools accept JSON parameters and return JSON responses.
 │   └── fabric-api.sh            # Remote mode launcher
 ├── nginx/
 │   ├── nginx.conf               # OpenResty base config
-│   └── default.conf             # Reverse proxy + Vouch auth + Lua role check
-├── vouch/config                 # Vouch Proxy CILogon OIDC config
+│   ├── default.conf             # Reverse proxy; includes the Grafana auth snippets
+│   ├── cilogon_auth.conf        # Vouch + Core API lookups (from fabric-mcp-common)
+│   ├── grafana_locations.conf   # /grafana/ behind Vouch + role check (from fabric-mcp-common)
+│   └── grafana_role_check.lua   # FABRIC role check (from fabric-mcp-common)
+├── vouch/config_template        # Vouch Proxy CILogon OIDC config (render_vouch_config.sh → vouch/config)
 ├── monitoring/
 │   ├── prometheus/prometheus.yml # Scrape config
 │   └── grafana/                 # Dashboards + provisioning
@@ -402,9 +405,9 @@ docker compose exec mcp-server curl -s http://localhost:5000/metrics | head -20
 The full Docker Compose and NGINX configurations are in the repository:
 
 - **[`docker-compose.yml`](./docker-compose.yml)** — defines all 5 services (MCP server, OpenResty, Vouch Proxy, Prometheus, Grafana)
-- **[`nginx/default.conf`](./nginx/default.conf)** — OpenResty reverse proxy config with Bearer token passthrough, Vouch auth for Grafana, and Lua role checking
+- **[`nginx/default.conf`](./nginx/default.conf)** — OpenResty reverse proxy config with Bearer token passthrough; includes `cilogon_auth.conf` and `grafana_locations.conf` for Grafana, with the role check in `grafana_role_check.lua` (all three copied from [fabric-mcp-common](https://github.com/fabric-testbed/fabric-mcp-common/tree/main/examples/grafana-behind-cilogon))
 - **[`nginx/nginx.conf`](./nginx/nginx.conf)** — base OpenResty config
-- **[`vouch/config`](./vouch/config)** — Vouch Proxy CILogon OIDC settings
+- **[`vouch/config_template`](./vouch/config_template)** — Vouch Proxy CILogon OIDC settings; `./render_vouch_config.sh` writes `vouch/config` (not in git) from it and `.env`
 - **[`env.template`](./env.template)** — template for `.env` (container UIDs, CILogon credentials)
 
 Key NGINX requirements for the MCP endpoint:
@@ -1004,10 +1007,12 @@ Grafana is protected by [Vouch Proxy](https://github.com/vouch/vouch-proxy) usin
    CILOGON_CLIENT_SECRET=your-cilogon-client-secret
    ```
 
-3. **Update the Vouch config** — replace placeholders in `vouch/config`:
-   - `VOUCH_HOSTNAME` → your server hostname
-   - `CILOGON_CLIENT_ID` / `CILOGON_CLIENT_SECRET` → from step 1
-   - Ensure `publicAccess: false` (required — if `true`, vouch passes unauthenticated requests)
+3. **Write the Vouch config** — `./render_vouch_config.sh` fills `vouch/config_template` from
+   `.env` and writes `vouch/config` (not in git). `VOUCH_JWT_SECRET` is required and must be
+   FABRIC's shared Vouch JWT secret: the role check forwards the `fabric-service` cookie to the
+   Core API, which decodes it with that secret, so any other value gives every user a 403.
+   The cookie domain defaults to `fabric-testbed.net`.
+   The template keeps `publicAccess: false` (required — if `true`, vouch passes unauthenticated requests).
 
 4. **Start services** — `docker compose up -d` now starts 5 containers (adds `vouch-proxy`)
 
@@ -1015,12 +1020,14 @@ Grafana is protected by [Vouch Proxy](https://github.com/vouch/vouch-proxy) usin
 - Unauthenticated requests to `/grafana/` are redirected to CILogon login via Vouch Proxy
 - After login, Vouch Proxy sets a session cookie (`fabric-service` on the `fabric-testbed.net` domain)
 - On each request, NGINX's `auth_request` calls Vouch to validate the session
-- A Lua `access_by_lua_block` then forwards the vouch cookie to the FABRIC Core API:
+- `nginx/grafana_role_check.lua` then forwards the vouch cookie to the FABRIC Core API, verifying its TLS certificate:
   1. `GET /whoami` → retrieves the user's UUID
   2. `GET /people/{uuid}?as_self=true` → retrieves the user's roles
   3. Checks for `facility-operators` or `facility-viewers` in the roles list
 - Role check results are cached for 5 minutes (`lua_shared_dict role_cache`) to avoid repeated API calls
 - Users without the required roles get a 403 Forbidden response
+- To admit other roles, edit `ALLOWED_ROLES` in `nginx/grafana_role_check.lua`
+- The three nginx files come from [fabric-mcp-common's `examples/grafana-behind-cilogon`](https://github.com/fabric-testbed/fabric-mcp-common/tree/main/examples/grafana-behind-cilogon); fix them there first and copy them back
 - Grafana is configured for anonymous viewer access (auth is enforced at the NGINX layer)
 - The `/mcp` endpoint is **not affected** — it continues using Bearer token auth
 

@@ -1,25 +1,27 @@
-# Vouch Proxy config for FABRIC API MCP
-# CILogon OIDC authentication with isMemberOf role claims
+# Vouch Proxy config for Grafana behind CILogon OIDC.
+# Do not edit vouch/config by hand: render_vouch_config.sh writes it from this template and
+# .env. vouch/config holds secrets; keep it out of git.
+# Copied from fabric-mcp-common/examples/grafana-behind-cilogon. Change it there first.
 
 vouch:
     logLevel: info
 
     allowAllUsers: true
 
-    # Require authentication on all vouch-protected paths
     publicAccess: false
 
     post_logout_redirect_uris:
         - https://VOUCH_HOSTNAME/grafana/
 
+    # Must be FABRIC's shared Vouch JWT secret: the Core API decodes this cookie with it
+    # during the role check. Cookie name and domain must match the Core API's too.
     jwt:
-        secret: DUMMY_SECRET
+        secret: VOUCH_JWT_SECRET
 
     cookie:
-        # allow the jwt/cookie to be set into http://yourdomain.com (defaults to true, requiring https://yourdomain.com)
-        secure: false
-        # vouch.cookie.domain must be set when enabling allowAllUsers
-        domain: fabric-testbed.net
+        secure: true
+        # Must be set with allowAllUsers.
+        domain: VOUCH_COOKIE_DOMAIN
         name: fabric-service
 
     headers:
